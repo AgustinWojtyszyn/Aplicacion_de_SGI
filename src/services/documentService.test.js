@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DOCUMENT_SIZE } from '../lib/constants'
-import { validateDocumentFile } from './documentService'
+import { canDownloadClientDocument, validateDocumentFile } from './documentService'
 
 describe('validateDocumentFile', () => {
   it('accepts a supported PDF within the size limit', () => {
@@ -45,5 +45,24 @@ describe('validateDocumentFile', () => {
 
   it('requires a file', () => {
     expect(() => validateDocumentFile(null)).toThrow(/Seleccioná un archivo/i)
+  })
+})
+
+describe('INGETEC client downloads', () => {
+  const company = { id: 'company-a', slug: 'ingetec' }
+  const document = { id: 'doc-a', company_id: 'company-a' }
+
+  it.each(['member', 'responsible'])('allows a %s to download in the selected company', (role) => {
+    expect(canDownloadClientDocument({ role, company, document })).toBe(true)
+  })
+
+  it('does not enable the button for another company or another tenant document', () => {
+    expect(canDownloadClientDocument({ role: 'member', company: { ...company, slug: 'andes' }, document })).toBe(false)
+    expect(canDownloadClientDocument({ role: 'member', company, document: { ...document, company_id: 'company-b' } })).toBe(false)
+  })
+
+  it('does not grant download to missing sessions or incomplete documents', () => {
+    expect(canDownloadClientDocument({ role: null, company, document })).toBe(false)
+    expect(canDownloadClientDocument({ role: 'member', company, document: null })).toBe(false)
   })
 })
