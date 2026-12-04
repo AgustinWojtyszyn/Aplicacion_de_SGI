@@ -530,3 +530,35 @@ export function rejectDocument(documentId, comment) {
 export function approveDocument(documentId, comment) {
   return workflowRpc('approve_document', { p_document_id: documentId, p_comment: comment?.trim() || null })
 }
+
+export function canDownloadClientDocument({ role, company, document }) {
+  return Boolean(['member', 'responsible'].includes(role) && company?.slug === 'ingetec'
+    && company.id && document?.company_id === company.id && document?.id)
+}
+
+export async function downloadClientDocument({ documentId, versionId = null, fileName }) {
+  if (!documentId) throw new Error('No se identificó el documento.')
+  const supabase = requireSupabase()
+  const { data, error } = await supabase.functions.invoke('download-document', { body: { documentId, versionId } })
+  if (error) {
+    const status = error.context?.status
+    let reason
+    try { reason = (await error.context?.clone().json())?.error } catch { /* non-JSON gateway response */ }
+    if (status === 401) throw new Error('Tu sesión venció. Volvé a iniciar sesión.')
+    if (status === 403) throw new Error('No tenés permiso para descargar este documento.')
+    if (reason === 'file_unavailable' || reason === 'version_not_found' || reason === 'document_not_found') {
+      throw new Error('El archivo o la versión solicitada no está disponible.')
+    }
+    throw new Error('No se pudo descargar el archivo. Intentá nuevamente o avisá al administrador.')
+  }
+  if (!(data instanceof Blob) || !data.size) throw new Error('El archivo descargado no es válido.')
+  const href = URL.createObjectURL(data)
+  const link = window.document.createElement('a')
+  link.href = href
+  link.download = String(fileName || 'documento').replace(/[\\/\u0000-\u001f\u007f]/g, '_')
+  window.document.body.appendChild(link)
+  try { link.click() } finally {
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(href), 60000)
+  }
+}
