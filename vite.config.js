@@ -8,6 +8,10 @@ export default defineConfig({
   },
   preview: {
     allowedHosts: ['aplicacion-de-sgi-1.onrender.com'],
+    headers: {
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'X-Frame-Options': 'DENY',
+    },
   },
   test: {
     environment: 'jsdom',

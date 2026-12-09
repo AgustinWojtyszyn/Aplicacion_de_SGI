@@ -27,3 +27,6 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Verify production security headers
+        run: node scripts/test-security-headers.mjs
