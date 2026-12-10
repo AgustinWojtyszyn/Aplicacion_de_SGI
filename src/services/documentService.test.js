@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DOCUMENT_SIZE } from '../lib/constants'
-import { canDownloadClientDocument, validateDocumentFile } from './documentService'
+import { canDownloadClientDocument, shouldDownloadClientDocument, validateDocumentFile } from './documentService'
 
 describe('validateDocumentFile', () => {
   it('accepts a supported PDF within the size limit', () => {
@@ -64,5 +64,21 @@ describe('INGETEC client downloads', () => {
   it('does not grant download to missing sessions or incomplete documents', () => {
     expect(canDownloadClientDocument({ role: null, company, document })).toBe(false)
     expect(canDownloadClientDocument({ role: 'member', company, document: null })).toBe(false)
+  })
+})
+
+describe('document opening route', () => {
+  const company = { id: 'a', slug: 'ingetec' }
+  const document = { id: 'd', company_id: 'a', mime_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+  it('downloads authorized Office files instead of asking the PDF preview endpoint', () => {
+    expect(shouldDownloadClientDocument({ role: 'member', company, document })).toBe(true)
+  })
+  it.each(['application/pdf', 'image/png', 'image/jpeg', 'image/webp'])('preserves preview of %s', mime_type => {
+    expect(shouldDownloadClientDocument({ role: 'member', company, document: { ...document, mime_type } })).toBe(false)
+  })
+  it('uses the selected version MIME and keeps other company permissions unchanged', () => {
+    expect(shouldDownloadClientDocument({ role: 'responsible', company, document, version: { mime_type: 'application/pdf' } })).toBe(false)
+    expect(shouldDownloadClientDocument({ role: 'member', company: { ...company, slug: 'other' }, document })).toBe(false)
+    expect(shouldDownloadClientDocument({ role: 'admin', company, document })).toBe(false)
   })
 })

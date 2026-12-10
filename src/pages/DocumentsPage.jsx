@@ -5,7 +5,7 @@ import DocumentDetailDrawer from '../components/DocumentDetailDrawer'
 import DocumentFormModal from '../components/DocumentFormModal'
 import StatusBadge from '../components/StatusBadge'
 import { DOCUMENT_STATUSES, DOCUMENT_TYPE_OPTIONS, NORM_OPTIONS } from '../lib/constants'
-import { createDocumentFolder, listDocumentFolders, listDocuments, openDocumentFile } from '../services/documentService'
+import { createDocumentFolder, listDocumentFolders, listDocuments, openAccessibleDocument, shouldDownloadClientDocument } from '../services/documentService'
 import { listSgiRequirements } from '../services/sgiService'
 import { useAuth } from '../context/AuthContext'
 
@@ -193,10 +193,10 @@ export default function DocumentsPage() {
   async function handleOpenFile(document, event) {
     event?.stopPropagation()
     try {
-      await openDocumentFile(document.file_path, { documentId: document.id, role })
+      await openAccessibleDocument({ role, company, document })
     } catch (openError) {
       console.error(openError)
-      setError('No se pudo abrir el archivo. Intentá nuevamente.')
+      setError(openError.message || 'No se pudo abrir el archivo. Intentá nuevamente.')
     }
   }
 
@@ -393,7 +393,7 @@ export default function DocumentsPage() {
                       <td data-label="Seguimiento"><div className={`followup-badge ${followUp.tone}`}><strong>{followUp.label}</strong><span>{followUp.detail}</span></div></td>
                       <td data-label="Responsable">{document.responsible?.full_name || document.responsible?.email || 'Sin asignar'}</td>
                       <td data-label="Fecha">{formatDate(document.created_at)}</td>
-                      <td><button className="icon-button table-action" onClick={(event) => handleOpenFile(document, event)} aria-label={`Ver ${document.title}`} title={role === 'admin' ? 'Abrir archivo' : 'Vista previa'}>{role === 'admin' ? <Download size={17} /> : <Eye size={17} />}</button></td>
+                      <td><button className="icon-button table-action" onClick={(event) => handleOpenFile(document, event)} aria-label={`Ver ${document.title}`} title={role === 'admin' ? 'Abrir archivo' : shouldDownloadClientDocument({ role, company, document }) ? 'Descargar archivo' : 'Vista previa'}>{role === 'admin' || shouldDownloadClientDocument({ role, company, document }) ? <Download size={17} /> : <Eye size={17} />}</button></td>
                     </tr>
                   )
                 })}

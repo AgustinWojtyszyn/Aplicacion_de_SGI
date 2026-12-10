@@ -420,7 +420,7 @@ export async function getDocumentDetail(documentId) {
   const [commentsResult, activityResult, versionsResult] = await Promise.all([
     supabase.from('document_comments').select('id, comment, created_at, author:profiles(id, full_name, email)').eq('document_id', documentId).order('created_at'),
     supabase.from('document_activity').select('id, action, from_status, to_status, details, created_at, actor:profiles(id, full_name, email)').eq('document_id', documentId).order('created_at', { ascending: false }),
-    supabase.from('document_versions').select('id, version_number, file_name, file_path, file_size, comment, created_at, creator:profiles!document_versions_created_by_fkey(id, full_name, email)').eq('document_id', documentId).order('version_number', { ascending: false }),
+    supabase.from('document_versions').select('id, version_number, file_name, file_path, mime_type, file_size, comment, created_at, creator:profiles!document_versions_created_by_fkey(id, full_name, email)').eq('document_id', documentId).order('version_number', { ascending: false }),
   ])
   if (documentResult.error) throw documentResult.error
   if (commentsResult.error) throw commentsResult.error
@@ -534,6 +534,19 @@ export function approveDocument(documentId, comment) {
 export function canDownloadClientDocument({ role, company, document }) {
   return Boolean(['member', 'responsible'].includes(role) && company?.slug === 'ingetec'
     && company.id && document?.company_id === company.id && document?.id)
+}
+
+// Office files cannot be rendered by the restricted preview endpoint.
+export function shouldDownloadClientDocument({ role, company, document, version }) {
+  return canDownloadClientDocument({ role, company, document })
+    && !['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(version?.mime_type || document.mime_type)
+}
+
+export async function openAccessibleDocument({ role, company, document, version }) {
+  if (shouldDownloadClientDocument({ role, company, document, version })) {
+    return downloadClientDocument({ documentId: document.id, versionId: version?.id, fileName: version?.file_name || document.file_name })
+  }
+  return openDocumentFile(version?.file_path || document.file_path, { documentId: document.id, versionId: version?.id, role })
 }
 
 export async function downloadClientDocument({ documentId, versionId = null, fileName }) {
