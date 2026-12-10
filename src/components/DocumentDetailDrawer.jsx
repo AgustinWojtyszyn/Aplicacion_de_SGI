@@ -71,7 +71,7 @@ export default function DocumentDetailDrawer({ documentId, onClose, onChanged })
   const canReview = canReviewDocument({ role, userId: user?.id, document })
   const canApprove = canApproveDocument({ role, userId: user?.id, document })
   const canReject = canRejectDocument({ role, userId: user?.id, document })
-  const canComment = canCommentDocument({ role, userId: user?.id, document })
+  const canComment = canCommentDocument({ role, userId: user?.id, document, company })
   const visibleRequirements = useMemo(() => requirements.filter((r) => editValues?.norm && editValues.norm !== 'General' && r.norm === editValues.norm), [requirements, editValues?.norm])
   const selectedReviewer = members.find(({ user: member }) => member.id === reviewerId)?.user
   const selectedApprover = members.find(({ user: member }) => member.id === approverId)?.user
@@ -115,7 +115,18 @@ export default function DocumentDetailDrawer({ documentId, onClose, onChanged })
 
   async function runChange(action) { setSaving(true); setError(''); try { await action(); await load(); onChanged?.(); setWorkflowComment('') } catch (e) { console.error(e); setError(e.message || 'No se pudo guardar el cambio.') } finally { setSaving(false) } }
   async function handleMetadataSave(e) { e.preventDefault(); await runChange(() => updateDocumentMetadata(documentId, editValues)); setEditMode(false) }
-  async function handleComment(e) { e.preventDefault(); await runChange(() => addDocumentComment({ documentId, authorId: user.id, comment })); setComment('') }
+  async function handleComment(e) {
+    e.preventDefault()
+    if (!canComment || saving || !comment.trim()) return
+    setSaving(true); setError('')
+    try {
+      await addDocumentComment({ documentId, authorId: user.id, comment })
+      setComment('')
+      await load()
+      onChanged?.()
+    } catch (e) { setError(e.message || 'No se pudo guardar la observación.') }
+    finally { setSaving(false) }
+  }
   async function handleVersion(e) { e.preventDefault(); if (!versionFile) return; await runChange(() => createDocumentVersion({ companyId: company.id, documentId, file: versionFile, comment: versionComment })); setVersionFile(null); setVersionComment('') }
   async function handleMove() {
     if (!document?.requirement_id || saving || (document.folder_id || '') === moveFolderId) return
@@ -240,7 +251,7 @@ export default function DocumentDetailDrawer({ documentId, onClose, onChanged })
 
       <section className="drawer-section"><div className="drawer-section-heading"><div><span>VERSIONES</span><h3>Historial de archivos</h3></div></div>{canManage && document.status !== 'approved' && <form className="version-upload" onSubmit={handleVersion}><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp" onChange={(e) => setVersionFile(e.target.files?.[0] || null)} /><input value={versionComment} onChange={(e) => setVersionComment(e.target.value)} placeholder="Comentario de la versión" /><button className="secondary-button" disabled={!versionFile || saving}><FilePlus2 size={16} /> Nueva versión</button></form>}<div className="version-list">{detail.versions.map(v => <button key={v.id} disabled={canDownload && downloading} title={canDownload ? 'Descargar esta versión' : 'Ver esta versión'} onClick={() => canDownload ? handleDownload(v) : openAccessibleDocument({ role, company, document, version: v }).catch((err) => setError(err.message))}><strong>v{v.version_number} · {v.file_name}</strong><span>{personLabel(v.creator)} · {formatDateTime(v.created_at)}{v.comment ? ` · ${v.comment}` : ''}</span></button>)}</div></section>
 
-      <section className="drawer-section"><div className="drawer-section-heading"><div><span>OBSERVACIONES</span><h3>Seguimiento</h3></div></div>{canComment && <form className="comment-form" onSubmit={handleComment}><textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={2000} /><button className="primary-button" disabled={!comment.trim() || saving}><MessageSquarePlus size={16} /> Guardar observación</button></form>}<div className="comments-list">{detail.comments.map(i => <article className="comment-item" key={i.id}><div className="comment-avatar">{personLabel(i.author).charAt(0).toUpperCase()}</div><div><div className="comment-meta"><strong>{personLabel(i.author)}</strong><span>{formatDateTime(i.created_at)}</span></div><p>{i.comment}</p></div></article>)}</div></section>
+      <section className="drawer-section"><div className="drawer-section-heading"><div><span>OBSERVACIONES</span><h3>Seguimiento</h3></div></div>{canComment && <form className="comment-form" onSubmit={handleComment}><textarea aria-label="Observación" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={2000} /><button className="primary-button" disabled={!comment.trim() || saving}><MessageSquarePlus size={16} /> Guardar observación</button></form>}<div className="comments-list">{detail.comments.map(i => <article className="comment-item" key={i.id}><div className="comment-avatar">{personLabel(i.author).charAt(0).toUpperCase()}</div><div><div className="comment-meta"><strong>{personLabel(i.author)}</strong><span>{formatDateTime(i.created_at)}</span></div><p>{i.comment}</p></div></article>)}</div></section>
       <section className="drawer-section"><div className="drawer-section-heading"><div><span>TRAZABILIDAD</span><h3>Historial</h3></div></div><div className="activity-list">{detail.activity.map(i => <div className="activity-item" key={i.id}><span className="activity-dot" /><div><strong>{activityCopy(i)}</strong><p>{personLabel(i.actor)} · {formatDateTime(i.created_at)}</p>{i.details?.recipient_email && <p>{i.details.recipient_name || 'Destinatario'} · {i.details.recipient_email}</p>}{i.details?.to && !i.details?.recipient_email && <p>{i.details.to}</p>}{i.details?.comment && <p>{i.details.comment}</p>}</div></div>)}</div></section>
     </div> : null}
   </aside></div>

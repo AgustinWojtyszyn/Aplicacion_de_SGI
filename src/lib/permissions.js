@@ -31,10 +31,12 @@ export function canRejectDocument({ role, userId, document }) {
       && (document.reviewer_id === userId || document.approver_id === userId))))
 }
 
-export function canCommentDocument({ role, userId, document }) {
+export function canCommentDocument({ role, userId, document, company }) {
   return Boolean(document && userId && (role === 'admin'
     || (role === 'responsible'
-      && (document.reviewer_id === userId || document.approver_id === userId))))
+      && (document.reviewer_id === userId || document.approver_id === userId))
+    || (['member', 'responsible'].includes(role) && company?.slug === 'ingetec'
+      && company.id === document.company_id && document.responsible_id === userId)))
 }
 
 export function roleLabel(role) {

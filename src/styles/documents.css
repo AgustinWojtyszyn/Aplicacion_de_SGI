@@ -131,3 +131,6 @@
 .status-approval_pending { color:#1d4e8e;background:#e8f1ff;border:1px solid #a9c9f2 }
 .status-returned { color:#a11d21;background:#ffe7e7;border:1px solid #f2b7b7 }
 .status-badge { max-width:100%;text-align:center;white-space:normal;line-height:1.25;padding-top:5px;padding-bottom:5px }
+
+.document-title-detail { display: block; text-align: left; padding: 0; border: 0; background: transparent; cursor: pointer; max-width: 100%; }
+.document-title-detail .document-detail-link { color: var(--brand); text-decoration: underline; font-weight: 700; }

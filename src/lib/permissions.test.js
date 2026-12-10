@@ -46,3 +46,21 @@ describe('final document roles', () => {
     expect(roleLabel('member')).toBe('Usuario')
   })
 })
+
+describe('INGETEC assigned document observations', () => {
+  const company = { id: 'a', slug: 'ingetec' }
+  const assigned = { ...document, company_id: 'a', status: 'draft' }
+  it.each(['member', 'responsible'])('allows assigned %s to comment, without managing or deleting', role => {
+    const args = { role, userId: 'member', document: assigned, company }
+    expect(canCommentDocument(args)).toBe(true)
+    expect(canManageDocument(args)).toBe(false)
+    expect(canDeleteDocument(args)).toBe(false)
+    expect(canApproveDocument(args)).toBe(false)
+  })
+  it('rejects another user, another company, and missing session', () => {
+    expect(canCommentDocument({ role: 'member', userId: 'other', document: assigned, company })).toBe(false)
+    expect(canCommentDocument({ role: 'member', userId: 'member', document: assigned, company: { ...company, slug: 'other' } })).toBe(false)
+    expect(canCommentDocument({ role: 'member', userId: 'member', document: assigned, company: { ...company, id: 'b' } })).toBe(false)
+    expect(canCommentDocument({ role: 'member', userId: null, document: assigned, company })).toBe(false)
+  })
+})

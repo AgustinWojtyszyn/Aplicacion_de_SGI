@@ -387,7 +387,7 @@ export default function DocumentsPage() {
                   const followUp = followUpState(document)
                   return (
                     <tr key={document.id} className="document-row-clickable" onClick={() => setSelectedDocumentId(document.id)}>
-                      <td><div className="document-cell-main"><div className="document-file-icon"><FileText size={18} /></div><div><strong>{document.title}</strong><span>{document.document_type} · {document.norm || 'General'} · {formatBytes(document.file_size)}</span></div></div></td>
+                      <td><div className="document-cell-main"><div className="document-file-icon"><FileText size={18} /></div><div><button type="button" className="document-title-detail" onClick={(event) => { event.stopPropagation(); setSelectedDocumentId(document.id) }} title="Abrir ficha y observaciones"><strong>{document.title}</strong><span className="document-detail-link">Ver ficha y observaciones</span></button><span>{document.document_type} · {document.norm || 'General'} · {formatBytes(document.file_size)}</span></div></div></td>
                       <td data-label="Módulo">{document.module?.name || 'General'}</td>
                       <td data-label="Estado"><StatusBadge status={document.status} /></td>
                       <td data-label="Seguimiento"><div className={`followup-badge ${followUp.tone}`}><strong>{followUp.label}</strong><span>{followUp.detail}</span></div></td>
