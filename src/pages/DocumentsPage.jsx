@@ -4,8 +4,9 @@ import { useSearchParams } from 'react-router-dom'
 import DocumentDetailDrawer from '../components/DocumentDetailDrawer'
 import DocumentFormModal from '../components/DocumentFormModal'
 import StatusBadge from '../components/StatusBadge'
+import DocumentFilePreview from '../components/DocumentFilePreview'
 import { DOCUMENT_STATUSES, DOCUMENT_TYPE_OPTIONS, NORM_OPTIONS } from '../lib/constants'
-import { createDocumentFolder, listDocumentFolders, listDocuments, openAccessibleDocument, shouldDownloadClientDocument } from '../services/documentService'
+import { canPreviewClientOfficeDocument, createDocumentFolder, listDocumentFolders, listDocuments, openAccessibleDocument, shouldDownloadClientDocument } from '../services/documentService'
 import { listSgiRequirements } from '../services/sgiService'
 import { useAuth } from '../context/AuthContext'
 
@@ -72,6 +73,7 @@ export default function DocumentsPage() {
   const [folderName, setFolderName] = useState('')
   const [folderSubmitting, setFolderSubmitting] = useState(false)
   const [selectedDocumentId, setSelectedDocumentId] = useState(null)
+  const [preview, setPreview] = useState(null)
   const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get('norm') || searchParams.get('requirement')))
   const deferredSearch = useDeferredValue(filters.search)
   const selectedFolderId = searchParams.get('folder') || ''
@@ -193,6 +195,10 @@ export default function DocumentsPage() {
   async function handleOpenFile(document, event) {
     event?.stopPropagation()
     try {
+      if (canPreviewClientOfficeDocument({ role, company, document })) {
+        setPreview({ documentId: document.id, versionId: null, file_name: document.file_name })
+        return
+      }
       await openAccessibleDocument({ role, company, document })
     } catch (openError) {
       console.error(openError)
@@ -393,7 +399,7 @@ export default function DocumentsPage() {
                       <td data-label="Seguimiento"><div className={`followup-badge ${followUp.tone}`}><strong>{followUp.label}</strong><span>{followUp.detail}</span></div></td>
                       <td data-label="Responsable">{document.responsible?.full_name || document.responsible?.email || 'Sin asignar'}</td>
                       <td data-label="Fecha">{formatDate(document.created_at)}</td>
-                      <td><button className="icon-button table-action" onClick={(event) => handleOpenFile(document, event)} aria-label={`Ver ${document.title}`} title={role === 'admin' ? 'Abrir archivo' : shouldDownloadClientDocument({ role, company, document }) ? 'Descargar archivo' : 'Vista previa'}>{role === 'admin' || shouldDownloadClientDocument({ role, company, document }) ? <Download size={17} /> : <Eye size={17} />}</button></td>
+                      <td><button className="icon-button table-action" onClick={(event) => handleOpenFile(document, event)} aria-label={`Ver ${document.title}`} title={role === 'admin' ? 'Abrir archivo' : (!canPreviewClientOfficeDocument({ role, company, document }) && shouldDownloadClientDocument({ role, company, document })) ? 'Descargar archivo' : 'Vista previa'}>{role === 'admin' || (!canPreviewClientOfficeDocument({ role, company, document }) && shouldDownloadClientDocument({ role, company, document })) ? <Download size={17} /> : <Eye size={17} />}</button></td>
                     </tr>
                   )
                 })}
@@ -463,6 +469,7 @@ export default function DocumentsPage() {
           </section>
         </div>
       )}
+      {preview && <DocumentFilePreview record={preview} onClose={() => setPreview(null)} />}
       <DocumentDetailDrawer documentId={selectedDocumentId} onClose={() => setSelectedDocumentId(null)} onChanged={load} />
     </section>
   )

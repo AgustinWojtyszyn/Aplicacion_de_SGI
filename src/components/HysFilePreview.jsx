@@ -3,9 +3,14 @@ import { requireSupabase } from '../lib/supabase'
 
 const PdfPreview = lazy(() => import('./HysPdfPreview'))
 
-async function readPreview(record) {
+async function loadHysFile(record) {
   const { data, error } = await requireSupabase().storage.from('hys-files').download(record.file_path)
   if (error) throw error
+  return data
+}
+
+async function readPreview(record, loadFile) {
+  const data = await loadFile(record)
   if (/\.(?:png|jpe?g|webp)$/i.test(record.file_name)) return { image: URL.createObjectURL(data) }
   if (/\.(?:mp4|webm|mov|m4v)$/i.test(record.file_name)) return { video: URL.createObjectURL(data) }
   const buffer = await data.arrayBuffer()
@@ -33,11 +38,12 @@ async function readPreview(record) {
     const sheet = book.Sheets[name]
     const range = utils.decode_range(sheet['!ref'] || 'A1')
     range.e.c = Math.min(range.e.c, range.s.c + 39)
+    range.e.r = Math.min(range.e.r, range.s.r + 199)
     return { name, rows: utils.sheet_to_json(sheet, { range, header: 1, raw: false, defval: '' }) }
   }) }
 }
 
-export default function HysFilePreview({ record, onClose }) {
+export default function HysFilePreview({ record, onClose, loadFile = loadHysFile, errorMessage = 'No se pudo leer este archivo. Podés descargar el original desde el legajo.' }) {
   const [preview, setPreview] = useState(null)
   const [error, setError] = useState('')
   const [sheet, setSheet] = useState(0)
@@ -48,14 +54,15 @@ export default function HysFilePreview({ record, onClose }) {
     setPreview(null)
     setError('')
     setVideoError(false)
-    readPreview(record).then(result => {
+    setSheet(0)
+    readPreview(record, loadFile).then(result => {
       mediaUrl = result.image || result.video
       if (active) setPreview(result)
       else if (mediaUrl) URL.revokeObjectURL(mediaUrl)
     })
-      .catch(() => { if (active) setError('No se pudo leer este archivo. Podés descargar el original desde el legajo.') })
+      .catch(() => { if (active) setError(errorMessage) })
     return () => { active = false; if (mediaUrl) URL.revokeObjectURL(mediaUrl) }
-  }, [record])
+  }, [record, loadFile, errorMessage])
   return <div className="hys-overlay"><div className="hys-dialog hys-office" role="dialog" aria-modal="true" aria-label="Vista previa">
     <div className="hys-modal-title"><h2>{record.file_name}</h2><button type="button" onClick={onClose} autoFocus>Cerrar</button></div>
     {error && <p role="alert">{error}</p>}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DOCUMENT_SIZE } from '../lib/constants'
-import { canDownloadClientDocument, shouldDownloadClientDocument, validateDocumentFile } from './documentService'
+import { canDownloadClientDocument, canPreviewClientOfficeDocument, shouldDownloadClientDocument, validateDocumentFile } from './documentService'
 
 describe('validateDocumentFile', () => {
   it('accepts a supported PDF within the size limit', () => {
@@ -80,5 +80,22 @@ describe('document opening route', () => {
     expect(shouldDownloadClientDocument({ role: 'responsible', company, document, version: { mime_type: 'application/pdf' } })).toBe(false)
     expect(shouldDownloadClientDocument({ role: 'member', company: { ...company, slug: 'other' }, document })).toBe(false)
     expect(shouldDownloadClientDocument({ role: 'admin', company, document })).toBe(false)
+  })
+})
+
+ describe('secure client Office preview', () => {
+  const company = { id: 'a', slug: 'ingetec' }
+  const document = { id: 'd', company_id: 'a', file_name: 'R SGC 10 Permiso de Trabajo.xlsx' }
+  it.each(['member', 'responsible'])('allows %s to preview assigned Excel within INGETEC', role => {
+    expect(canPreviewClientOfficeDocument({ role, company, document })).toBe(true)
+  })
+  it('honors the selected version and refuses unsupported files', () => {
+    expect(canPreviewClientOfficeDocument({ role: 'member', company, document, version: { file_name: 'old.docx' } })).toBe(true)
+    expect(canPreviewClientOfficeDocument({ role: 'member', company, document, version: { file_name: 'old.pptx' } })).toBe(false)
+  })
+  it('does not extend permissions outside the authenticated company', () => {
+    expect(canPreviewClientOfficeDocument({ role: 'member', company: { ...company, slug: 'other' }, document })).toBe(false)
+    expect(canPreviewClientOfficeDocument({ role: 'member', company: { ...company, id: 'b' }, document })).toBe(false)
+    expect(canPreviewClientOfficeDocument({ role: null, company, document })).toBe(false)
   })
 })

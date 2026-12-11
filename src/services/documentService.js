@@ -536,6 +536,12 @@ export function canDownloadClientDocument({ role, company, document }) {
     && company.id && document?.company_id === company.id && document?.id)
 }
 
+// Office preview uses the same authenticated download endpoint, without exposing Storage URLs.
+export function canPreviewClientOfficeDocument({ role, company, document, version }) {
+  return canDownloadClientDocument({ role, company, document })
+    && /\.(?:docx?|xlsx?|xlsm|xlsb|csv)$/i.test(version?.file_name || document?.file_name || '')
+}
+
 // Office files cannot be rendered by the restricted preview endpoint.
 export function shouldDownloadClientDocument({ role, company, document, version }) {
   return canDownloadClientDocument({ role, company, document })
@@ -549,7 +555,7 @@ export async function openAccessibleDocument({ role, company, document, version 
   return openDocumentFile(version?.file_path || document.file_path, { documentId: document.id, versionId: version?.id, role })
 }
 
-export async function downloadClientDocument({ documentId, versionId = null, fileName }) {
+export async function fetchClientDocumentBlob({ documentId, versionId = null }) {
   if (!documentId) throw new Error('No se identificó el documento.')
   const supabase = requireSupabase()
   const { data, error } = await supabase.functions.invoke('download-document', { body: { documentId, versionId } })
@@ -565,6 +571,11 @@ export async function downloadClientDocument({ documentId, versionId = null, fil
     throw new Error('No se pudo descargar el archivo. Intentá nuevamente o avisá al administrador.')
   }
   if (!(data instanceof Blob) || !data.size) throw new Error('El archivo descargado no es válido.')
+  return data
+}
+
+export async function downloadClientDocument({ documentId, versionId = null, fileName }) {
+  const data = await fetchClientDocumentBlob({ documentId, versionId })
   const href = URL.createObjectURL(data)
   const link = window.document.createElement('a')
   link.href = href

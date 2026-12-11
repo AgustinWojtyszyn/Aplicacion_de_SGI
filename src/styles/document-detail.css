@@ -151,3 +151,7 @@
   .review-email-panel .secondary-button { width: 100%; }
   .email-delivery-status { align-items: flex-start; flex-direction: column; }
 }
+
+.version-file-row { display:flex; align-items:stretch; gap:8px; }
+.version-file-row > button:first-child { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere; }
+.version-file-row > button.version-download { flex:0 0 auto; width:44px; display:grid; place-items:center; }
