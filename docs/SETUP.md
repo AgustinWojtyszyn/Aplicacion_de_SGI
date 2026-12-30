@@ -165,8 +165,8 @@ Antes de desplegar, seguir `docs/PRODUCTION_CHECKLIST.md`.
 
 ## Correcciones del 30/12/2026
 
-1. Ejecutar completo `supabase/migrations/20261230140000_audit_fixes.sql` en el SQL Editor del proyecto SGI. Al final muestra cuatro columnas que deben decir `true`.
-2. Volver a desplegar la Edge Function `delete-company`.
+1. `supabase/migrations/20261230142358_audit_fixes.sql`: aplicada en producción el 30/12/2026.
+2. Edge Function `delete-company`: publicada el 30/12/2026 con ese nombre. La anterior (`rapid-handler`) ya no se usa.
 
 Los SQL sueltos de HyS y de seguridad (`20261111*` y `20261209*`) ahora están en `supabase/migrations/`. Si ya se ejecutaron en producción, no hace falta repetirlos.
 
