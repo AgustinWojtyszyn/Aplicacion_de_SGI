@@ -18,6 +18,7 @@ const ACTION_FILTERS = [
   { value: 'review_email_delivered', label: 'Correos entregados' },
   { value: 'review_email_failed', label: 'Correos con error' },
   { value: 'status_changed', label: 'Cambios de estado' },
+  { value: 'deleted', label: 'Documentos eliminados' },
 ]
 
 function formatDateTime(value) {
@@ -51,6 +52,7 @@ function activityLabel(item) {
   if (item.action === 'review_email_sent') return 'Envió correo de revisión'
   if (item.action === 'review_email_delivered') return 'Correo de revisión entregado'
   if (item.action === 'review_email_failed') return 'Falló el correo de revisión'
+  if (item.action === 'deleted') return 'Eliminó el documento'
   if (item.action === 'status_changed') return 'Cambió el estado de ' + statusLabel(item.from_status) + ' a ' + statusLabel(item.to_status)
   return 'Actualizó el documento'
 }
@@ -61,6 +63,7 @@ function activityDetail(item) {
     return recipient + item.details.recipient_email + (item.details?.provider_status ? ' · ' + item.details.provider_status : '')
   }
   if (item.details?.to) return item.details.to + (item.details?.provider_status ? ' · ' + item.details.provider_status : '')
+  if (item.action === 'deleted') return 'Estaba en ' + statusLabel(item.from_status) + ' · versión ' + (item.details?.version || 1)
   if (item.details?.comment) return item.details.comment
   if (item.action === 'created' && item.details?.title) return 'Alta inicial: ' + item.details.title
   if (item.action === 'version_created' && item.details?.file_name) return item.details.file_name

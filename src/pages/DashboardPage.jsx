@@ -64,7 +64,7 @@ export default function DashboardPage() {
       const [nextDocuments, nextRequirements, nextNotifications, nextAdvancedMetrics] = await Promise.all([
         listDocuments({ companyId: company.id }),
         listSgiRequirements(company.id),
-        listNotifications(),
+        listNotifications({ companyId: company.id, userId: user?.id }),
         getSgiDashboardMetrics(company.id),
       ])
       setDocuments(nextDocuments)

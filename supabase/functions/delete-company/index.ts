@@ -4,7 +4,6 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
-const BUCKET = 'sgi-documents'
 const BATCH_SIZE = 100
 const MAX_BATCHES = 12
 
@@ -93,8 +92,9 @@ Deno.serve(async (request) => {
     for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
       const { data: remaining, error: readError } = await service
         .from('company_purge_objects')
-        .select('object_path')
+        .select('bucket_id, object_path')
         .eq('job_id', jobId)
+        .order('bucket_id')
         .order('object_path')
         .limit(BATCH_SIZE)
       if (readError) return await fail(readError.message)
@@ -112,9 +112,13 @@ Deno.serve(async (request) => {
         return { completed: true, jobId }
       }
 
-      const paths = remaining.map((row: { object_path: string }) => row.object_path)
+      // Un bucket por tanda: documentos del SGI o archivos de Higiene y Seguridad.
+      const bucket = remaining[0].bucket_id
+      const paths = remaining
+        .filter((row: { bucket_id: string }) => row.bucket_id === bucket)
+        .map((row: { object_path: string }) => row.object_path)
       try {
-        const { error: storageError } = await service.storage.from(BUCKET).remove(paths)
+        const { error: storageError } = await service.storage.from(bucket).remove(paths)
         if (storageError) return await fail(storageError.message)
       } catch (error) {
         return await fail(error)
@@ -123,6 +127,7 @@ Deno.serve(async (request) => {
       const { error: cleanedError } = await service.from('company_purge_objects')
         .delete()
         .eq('job_id', jobId)
+        .eq('bucket_id', bucket)
         .in('object_path', paths)
       if (cleanedError) return await fail(cleanedError.message)
     }

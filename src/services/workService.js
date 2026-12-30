@@ -1,3 +1,5 @@
+import { localDateInput } from '../lib/dates'
+import { fetchAllPages } from '../lib/pagination'
 import { requireSupabase } from '../lib/supabase'
 
 function cleanSearch(value = '') {
@@ -44,22 +46,22 @@ const workEntrySelect = `
 
 export async function listWorkEntries({ companyId, dateFrom = '', dateTo = '', search = '' }) {
   const supabase = requireSupabase()
-  let query = supabase
-    .from('work_entries')
-    .select(workEntrySelect)
-    .eq('company_id', companyId)
-    .order('work_date', { ascending: false })
-    .order('created_at', { ascending: false })
-
-  if (dateFrom) query = query.gte('work_date', dateFrom)
-  if (dateTo) query = query.lte('work_date', dateTo)
-
   const cleanedSearch = cleanSearch(search)
-  if (cleanedSearch) {
-    query = query.or(`location.ilike.%${cleanedSearch}%,description.ilike.%${cleanedSearch}%`)
-  }
-
-  const { data, error } = await query
+  const { data, error } = await fetchAllPages(() => {
+    let query = supabase
+      .from('work_entries')
+      .select(workEntrySelect)
+      .eq('company_id', companyId)
+      .order('work_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+    if (dateFrom) query = query.gte('work_date', dateFrom)
+    if (dateTo) query = query.lte('work_date', dateTo)
+    if (cleanedSearch) {
+      query = query.or(`location.ilike.%${cleanedSearch}%,description.ilike.%${cleanedSearch}%`)
+    }
+    return query
+  })
   if (error) throw error
   return data ?? []
 }
@@ -177,7 +179,7 @@ export function downloadWorkEntriesExcel(entries, companyName = 'Empresa') {
   const link = document.createElement('a')
   const safeCompany = companyName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'empresa'
   link.href = url
-  link.download = `trabajos-${safeCompany}-${new Date().toISOString().slice(0, 10)}.xml`
+  link.download = `trabajos-${safeCompany}-${localDateInput(new Date())}.xml`
   document.body.appendChild(link)
   link.click()
   link.remove()

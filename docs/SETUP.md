@@ -161,3 +161,13 @@ En Render configurar:
 El frontend se publica como sitio estático Vite y las rutas se reescriben a `index.html` para que React Router funcione al recargar.
 
 Antes de desplegar, seguir `docs/PRODUCTION_CHECKLIST.md`.
+
+
+## Correcciones del 30/12/2026
+
+1. Ejecutar completo `supabase/migrations/20261230140000_audit_fixes.sql` en el SQL Editor del proyecto SGI. Al final muestra cuatro columnas que deben decir `true`.
+2. Volver a desplegar la Edge Function `delete-company`.
+
+Los SQL sueltos de HyS y de seguridad (`20261111*` y `20261209*`) ahora están en `supabase/migrations/`. Si ya se ejecutaron en producción, no hace falta repetirlos.
+
+Prueba local: `PGLITE_DIR=/ruta/node_modules/@electric-sql/pglite/dist node scripts/test-audit-fixes-db.mjs`.

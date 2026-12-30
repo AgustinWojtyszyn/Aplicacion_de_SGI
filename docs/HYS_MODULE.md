@@ -20,7 +20,7 @@ Basado en el documento **Esquema funcional – Higiene y Seguridad** recibido el
 
 1. **No ejecutar SQL automáticamente.** El administrador debe ejecutar, en el Supabase CORRECTO de EP GESTIÓN, la migración `supabase/migrations/20261109100000_hys_module.sql` después de todas las anteriores.
 2. **Si ya ejecutaste la versión inicial el 9/11**: corré únicamente `docs/sql/HYS_COMPATIBILITY_2026_11_09.sql`, que agrega la ficha empresarial sin recrear tablas ni tocar datos. No vuelvas a ejecutar el SQL inicial completo.
-2b. **Para subir PowerPoint y videos al legajo**: ejecutá manualmente `docs/sql/HYS_TRAINING_MULTIMEDIA_2026_11_11.sql` en el mismo proyecto. La cuota global de Storage también debe ser de al menos 50 MB para subir videos de ese tamaño; el bucket permanece privado.
+2b. **Para subir PowerPoint y videos al legajo**: ejecutá manualmente `supabase/migrations/20261111110000_hys_training_multimedia.sql` en el mismo proyecto. La cuota global de Storage también debe ser de al menos 50 MB para subir videos de ese tamaño; el bucket permanece privado.
 3. Revisar las políticas de `storage.objects` preexistentes. Las políticas permisivas se suman mediante OR; no debe haber otra política que habilite el bucket `hys-files` fuera de `hys_file_allowed`.
 3. Entrar como administrador de la empresa, crear una sede y cargar documentación general / registros de cada apartado.
 4. Crear un usuario con rol **Usuario** (membresía habilitada). En `Higiene y Seguridad → Permisos específicos` seleccionar esa cuenta, activar *Acceso exclusivo* solo si no debe consultar SGI, y conceder `actions` únicamente en su sede, en lectura o edición.

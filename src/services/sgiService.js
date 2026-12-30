@@ -1,3 +1,4 @@
+import { fetchAllPages } from '../lib/pagination'
 import { requireSupabase } from '../lib/supabase'
 
 export async function listSgiRequirements(companyId, norm = '') {
@@ -17,11 +18,15 @@ export async function listSgiRequirements(companyId, norm = '') {
   return data ?? []
 }
 
-export async function listNotifications(companyId) {
+// Siempre las de la propia persona: un administrador global no debe leer ni
+// marcar como leídas las de los demás.
+export async function listNotifications({ companyId, userId }) {
+  if (!userId) return []
   const supabase = requireSupabase()
   let query = supabase
     .from('sgi_notifications')
     .select('id, company_id, kind, title, message, read_at, created_at, document_id')
+    .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(50)
 
@@ -97,13 +102,13 @@ export async function saveSgiEvaluation({ companyId, requirementId, userId, stat
 // A rejected review returns a document to 'draft' in the existing database.
 // Surface that history without changing the document_status enum or workflow.
 export async function listReturnedDocumentIds(companyId) {
-  const { data, error } = await requireSupabase()
+  const { data, error } = await fetchAllPages(() => requireSupabase()
     .from('document_activity')
     .select('document_id, document:documents!inner(company_id, status)')
     .eq('action', 'rejected')
     .eq('document.company_id', companyId)
     .eq('document.status', 'draft')
-    .limit(2000)
+    .order('id'))
   if (error) throw error
   return [...new Set((data || []).map((activity) => activity.document_id))]
 }

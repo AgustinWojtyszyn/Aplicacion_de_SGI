@@ -8,7 +8,7 @@ import { listNotifications, markNotificationRead } from '../services/sgiService'
 function formatDate(value) { return new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) }
 
 export default function NotificationsPage() {
-  const { company } = useAuth()
+  const { company, user } = useAuth()
   const [notifications, setNotifications] = useState([])
   const [documents, setDocuments] = useState([])
   const [loading, setLoading] = useState(true)
@@ -19,7 +19,7 @@ export default function NotificationsPage() {
     setLoading(true); setError('')
     try {
       const [nextNotifications, nextDocuments] = await Promise.all([
-        listNotifications(company.id),
+        listNotifications({ companyId: company.id, userId: user?.id }),
         listDocuments({ companyId: company.id }),
       ])
       setNotifications(nextNotifications); setDocuments(nextDocuments)

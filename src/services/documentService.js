@@ -5,6 +5,7 @@ import {
   DOCUMENT_BUCKET,
   MAX_DOCUMENT_SIZE,
 } from '../lib/constants'
+import { fetchAllPages } from '../lib/pagination'
 import { requireSupabase } from '../lib/supabase'
 
 // Supabase's deployed function URL ends in /smart-handler.
@@ -146,11 +147,46 @@ const documentSelect = `
 `
 
 const documentSelectWithFolders = documentSelect.replace('id, company_id,', 'id, company_id, folder_id,')
+const versionSelect = ', versions:document_versions(id, version_number, file_name, file_path, mime_type, file_size)'
+
+// documents.file_* describe siempre el archivo original (v1). En los listados
+// se reemplaza por el de la versión vigente.
+export function withCurrentVersion({ versions, ...document }) {
+  const current = (versions ?? []).find((item) => item.version_number === document.current_version) || null
+  if (!current) return { ...document, currentVersion: null }
+  const { file_name, file_path, mime_type, file_size } = current
+  return { ...document, file_name, file_path, mime_type, file_size, currentVersion: current }
+}
+
+const WORKFLOW_ERRORS = {
+  invalid_reviewer: 'El revisor debe tener rol Administrador o Responsable en esta empresa.',
+  invalid_approver: 'El aprobador debe tener rol Administrador o Responsable en esta empresa.',
+  document_must_be_draft: 'El documento ya no está en borrador. Actualizá la ficha.',
+  document_not_in_review: 'El documento ya no está en revisión. Actualizá la ficha.',
+  already_reviewed: 'La revisión ya estaba registrada. Actualizá la ficha.',
+  review_required_before_approval: 'Primero hay que registrar la revisión.',
+  not_designated_reviewer: 'Solo el revisor asignado o un administrador puede registrar la revisión.',
+  not_designated_approver: 'Solo el aprobador asignado o un administrador puede aprobar.',
+  rejection_comment_required: 'Escribí qué cambios hacen falta.',
+  new_version_requires_draft: 'Solo se puede cargar una versión nueva mientras el documento está en borrador.',
+  approved_document_is_locked: 'El documento está aprobado y no admite versiones nuevas.',
+  document_metadata_locked_during_review: 'Los datos no se pueden editar durante la revisión ni después de aprobar.',
+  document_responsible_must_belong_to_company: 'El responsable no tiene acceso activo a esta empresa.',
+  document_workflow_required: 'El estado del documento solo cambia desde el circuito de revisión.',
+  document_not_found: 'El documento ya no existe. Actualizá el listado.',
+  not_authorized: 'No tenés permisos para esta operación.',
+  not_authenticated: 'Tu sesión venció. Volvé a iniciar sesión.',
+}
+
+export function workflowErrorMessage(error) {
+  const message = String(error?.message || '')
+  return WORKFLOW_ERRORS[message.trim()] || message || 'No se pudo guardar el cambio.'
+}
 
 export async function listDocuments({ companyId, filters = {} }) {
   const supabase = requireSupabase()
   const buildQuery = (select) => {
-    let query = supabase.from('documents').select(select).eq('company_id', companyId).order('updated_at', { ascending: false })
+    let query = supabase.from('documents').select(select).eq('company_id', companyId).order('updated_at', { ascending: false }).order('id')
     const search = cleanSearchTerm(filters.search)
     if (search) query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%,file_name.ilike.%${search}%`)
     if (filters.status) query = query.eq('status', filters.status)
@@ -162,12 +198,12 @@ export async function listDocuments({ companyId, filters = {} }) {
     return query
   }
 
-  let { data, error } = await buildQuery(documentSelectWithFolders)
+  let { data, error } = await fetchAllPages(() => buildQuery(documentSelectWithFolders + versionSelect))
   if (error && isFolderSchemaMissing(error)) {
-    ;({ data, error } = await buildQuery(documentSelect))
+    ;({ data, error } = await fetchAllPages(() => buildQuery(documentSelect + versionSelect)))
   }
   if (error) throw error
-  return data ?? []
+  return data.map(withCurrentVersion)
 }
 
 export async function listCompanyMembers(companyId) {
@@ -184,15 +220,15 @@ export async function listCompanyMembers(companyId) {
 
 export async function listDocumentFolders(companyId, requirementId = '') {
   const supabase = requireSupabase()
-  let query = supabase
-    .from('document_folders')
-    .select('id, company_id, requirement_id, parent_id, name, created_by, created_at, updated_at')
-    .eq('company_id', companyId)
-    .order('name')
-
-  if (requirementId) query = query.eq('requirement_id', requirementId)
-
-  const { data, error } = await query
+  const { data, error } = await fetchAllPages(() => {
+    const query = supabase
+      .from('document_folders')
+      .select('id, company_id, requirement_id, parent_id, name, created_by, created_at, updated_at')
+      .eq('company_id', companyId)
+      .order('name')
+      .order('id')
+    return requirementId ? query.eq('requirement_id', requirementId) : query
+  })
   if (error && isFolderSchemaMissing(error)) return []
   if (error) throw error
   return data ?? []
@@ -432,15 +468,37 @@ export async function getDocumentDetail(documentId) {
 export async function listCompanyChangeHistory(companyId, { limit = 250 } = {}) {
   if (!companyId) return []
   const supabase = requireSupabase()
-  const { data, error } = await supabase
+  const [{ data, error }, deleted] = await Promise.all([supabase
     .from('document_activity')
     .select('id, document_id, action, from_status, to_status, details, created_at, actor:profiles(id, full_name, email), document:documents!inner(id, title, company_id, document_type, status)')
     .eq('document.company_id', companyId)
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .limit(limit), listDeletedDocuments(companyId, limit)])
   if (error) throw error
-  return data ?? []
+  return [...(data ?? []), ...deleted]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, limit)
 }
+
+// Constancia de documentos eliminados. La app sigue funcionando si todavía no
+// se aplicó la migración que crea la tabla.
+async function listDeletedDocuments(companyId, limit) {
+  const { data, error } = await requireSupabase()
+    .from('document_deletions')
+    .select('id, document_id, title, document_type, status, current_version, deleted_at, actor:profiles(id, full_name, email)')
+    .eq('company_id', companyId)
+    .order('deleted_at', { ascending: false })
+    .limit(limit)
+  if (error && ['42P01', 'PGRST205', 'PGRST200'].includes(String(error.code || ''))) return []
+  if (error) throw error
+  return (data ?? []).map((item) => ({
+    id: `deleted-${item.id}`, document_id: item.document_id, action: 'deleted',
+    from_status: item.status, to_status: null, created_at: item.deleted_at, actor: item.actor,
+    details: { version: item.current_version },
+    document: { id: item.document_id, title: item.title, document_type: item.document_type },
+  }))
+}
+
 export async function updateDocumentMetadata(documentId, values) {
   const supabase = requireSupabase()
   const { data, error } = await supabase.from('documents').update({
@@ -451,7 +509,7 @@ export async function updateDocumentMetadata(documentId, values) {
     responsible_id: values.responsibleId || null,
     review_due_at: values.reviewDueAt ? new Date(`${values.reviewDueAt}T23:59:59`).toISOString() : null,
   }).eq('id', documentId).select('id, updated_at').single()
-  if (error) throw error
+  if (error) throw new Error(workflowErrorMessage(error))
   return data
 }
 
@@ -476,7 +534,7 @@ export async function createDocumentVersion({ companyId, documentId, file, comme
   })
   if (error) {
     await supabase.storage.from(DOCUMENT_BUCKET).remove([filePath])
-    throw error
+    throw new Error(workflowErrorMessage(error))
   }
   return data
 }
@@ -484,7 +542,7 @@ export async function createDocumentVersion({ companyId, documentId, file, comme
 async function workflowRpc(name, args) {
   const supabase = requireSupabase()
   const { error } = await supabase.rpc(name, args)
-  if (error) throw error
+  if (error) throw new Error(workflowErrorMessage(error))
 }
 
 export async function sendReviewEmail({ companyId, documentId, recipientUserId, note }) {
@@ -548,7 +606,7 @@ export function shouldDownloadClientDocument({ role, company, document, version 
     && !['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(version?.mime_type || document.mime_type)
 }
 
-export async function openAccessibleDocument({ role, company, document, version }) {
+export async function openAccessibleDocument({ role, company, document, version = document.currentVersion }) {
   if (shouldDownloadClientDocument({ role, company, document, version })) {
     return downloadClientDocument({ documentId: document.id, versionId: version?.id, fileName: version?.file_name || document.file_name })
   }

@@ -1,5 +1,6 @@
 -- Hardening without changing authenticated workflows or RLS predicates.
 -- The login company lookup intentionally remains accessible before authentication.
+begin;
 set local lock_timeout = '5s';
 revoke execute on function public.create_company_workspace(text,text) from public, anon;
 revoke execute on function public.get_sgi_dashboard_metrics(uuid) from public, anon;
@@ -54,3 +55,6 @@ create index if not exists "idx_sgi_requirement_evaluations_evaluated_by" on pub
 create index if not exists "idx_sgi_requirement_evaluations_requirement_id" on public."sgi_requirement_evaluations" ("requirement_id");
 create index if not exists "idx_work_entries_updated_by" on public."work_entries" ("updated_by");
 create index if not exists "idx_work_entry_activity_actor_id" on public."work_entry_activity" ("actor_id");
+
+
+commit;

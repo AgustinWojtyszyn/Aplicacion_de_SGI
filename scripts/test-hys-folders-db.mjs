@@ -8,7 +8,7 @@ const read = name => readFileSync(new URL('../supabase/migrations/' + name, impo
 const base = read('20261109100000_hys_module.sql')
 const ids = Array.from({length: 8}, (_, i) => `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`)
 const [company, other, north, south, foreignUnit, admin, reader, editor] = ids
-const bulkSql = readFileSync(new URL('../docs/sql/HYS_FOLDER_UPLOAD.sql', import.meta.url), 'utf8')
+const bulkSql = readFileSync(new URL('../supabase/migrations/20261111120000_hys_folder_upload.sql', import.meta.url), 'utf8')
 await db.exec(`
 create role authenticated; create role anon;
 create schema auth;

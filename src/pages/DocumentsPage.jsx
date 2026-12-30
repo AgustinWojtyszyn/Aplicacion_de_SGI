@@ -1,5 +1,5 @@
 import { Download, Eye, FilePlus2, FileText, Folder, FolderPlus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import DocumentDetailDrawer from '../components/DocumentDetailDrawer'
 import DocumentFormModal from '../components/DocumentFormModal'
@@ -127,8 +127,11 @@ export default function DocumentsPage() {
     return visibleDocuments.filter((document) => (document.folder_id || '') === selectedFolderId)
   }, [visibleDocuments, filters.requirementId, selectedFolderId])
 
+  // Si se cambia de empresa o de filtro, una respuesta anterior no pisa la nueva.
+  const requestVersion = useRef(0)
   async function load() {
     if (!company?.id) return
+    const version = ++requestVersion.current
     setLoading(true)
     setError('')
     try {
@@ -140,6 +143,7 @@ export default function DocumentsPage() {
         filters.requirementId ? listDocumentFolders(company.id, filters.requirementId) : Promise.resolve([]),
         listSgiRequirements(company.id, filters.norm),
       ])
+      if (version !== requestVersion.current) return
       setRequirements(nextRequirements)
       setDocuments(filters.requirementId
         ? data.filter((document) => document.requirement_id === filters.requirementId)
@@ -156,10 +160,11 @@ export default function DocumentsPage() {
         setSearchParams(nextParams, { replace: true })
       }
     } catch (loadError) {
+      if (version !== requestVersion.current) return
       console.error(loadError)
       setError(loadError.message || 'No se pudieron cargar los documentos.')
     } finally {
-      setLoading(false)
+      if (version === requestVersion.current) setLoading(false)
     }
   }
 
@@ -196,7 +201,7 @@ export default function DocumentsPage() {
     event?.stopPropagation()
     try {
       if (canPreviewClientOfficeDocument({ role, company, document })) {
-        setPreview({ documentId: document.id, versionId: null, file_name: document.file_name })
+        setPreview({ documentId: document.id, versionId: document.currentVersion?.id || null, file_name: document.file_name })
         return
       }
       await openAccessibleDocument({ role, company, document })
@@ -364,7 +369,7 @@ export default function DocumentsPage() {
             <div className="empty-icon"><FileText size={26} /></div>
             <strong>No hay documentos para mostrar</strong>
             <p>{filters.search || activeFilterCount ? 'No hay resultados para este filtro. Podés cargar documentación o cambiar la selección.' : 'Cargá el primer documento para comenzar.'}</p>
-            {!filters.search && activeFilterCount === 0 && <button className="primary-button" onClick={() => setCreateOpen(true)}>Cargar primer documento</button>}
+            {role === 'admin' && !filters.search && activeFilterCount === 0 && <button className="primary-button" onClick={() => setCreateOpen(true)}>Cargar primer documento</button>}
           </div>
         ) : (
           <>
